@@ -1,0 +1,606 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+<title>TEAM Runners</title>
+<style>
+  :root{
+    --brand-red:#C9301F;
+    --brand-blue:#132766;
+    --ink:#0b0b0b;
+    --bg:#ffffff;
+  }
+
+  html,body{
+    margin:0; padding:0; height:100%; background:var(--bg); color:var(--ink);
+    font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Inter", "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+
+  /* Центрирование канваса и адаптивное масштабирование */
+  .wrap{
+    position:fixed; inset:0; display:flex; align-items:center; justify-content:center;
+    background: var(--bg);
+  }
+  /* Блик/тень вокруг игрового поля — аккуратно, «как у Apple» */
+  .frame{
+    position:relative;
+    width: 100vw; height: 100vh;
+    display:flex; align-items:center; justify-content:center;
+  }
+  canvas{
+    /* Канвас имеет логический размер 1920x1080, а CSS масштабируем под окно */
+    width: min(100vw, calc(100vh * (1920/1080)));
+    height: min(100vh, calc(100vw * (1080/1920)));
+    box-shadow: 0 20px 60px rgba(0,0,0,.08), 0 2px 8px rgba(0,0,0,.06);
+    border-radius: 24px;
+    background:#fff;
+    display:block;
+  }
+
+  /* Стартовый экран */
+  .overlay{
+    position:absolute; inset:0; display:grid; place-items:center;
+    pointer-events:auto;
+  }
+  .panel{
+    width:min(92vw, 560px);
+    background:#fff;
+    border:1px solid rgba(0,0,0,.06);
+    border-radius:24px;
+    padding:28px;
+    box-shadow: 0 20px 60px rgba(0,0,0,.08), 0 2px 8px rgba(0,0,0,.06);
+    text-align:center;
+  }
+  .logo{
+    font-weight:800; letter-spacing:.4px; margin-bottom:8px;
+    color:var(--brand-blue);
+    font-size:clamp(20px, 4vw, 28px);
+  }
+  .title{
+    font-size:clamp(28px, 6vw, 44px);
+    font-weight:900; margin:0 0 16px 0; color:var(--ink);
+  }
+  .subtitle{
+    margin:0 0 18px 0; color:#444;
+  }
+  .row{
+    display:flex; gap:12px; margin-top:12px; justify-content:center;
+  }
+  input[type="text"]{
+    flex:1; min-width:0;
+    background:#fafafa; border:1px solid rgba(0,0,0,.08);
+    border-radius:14px; padding:14px 16px;
+    font-size:16px; outline:none;
+    transition: box-shadow .2s ease, border-color .2s ease;
+  }
+  input[type="text"]:focus{
+    border-color:var(--brand-blue);
+    box-shadow:0 0 0 6px rgba(19,39,102,.08);
+  }
+  button.primary{
+    appearance:none; border:none; cursor:pointer;
+    background:var(--brand-red);
+    color:#fff; font-weight:700; letter-spacing:.2px;
+    border-radius:14px; padding:14px 22px; font-size:16px;
+    transition: transform .05s ease, box-shadow .2s ease, opacity .2s ease;
+    box-shadow: 0 8px 20px rgba(201,48,31,.25);
+  }
+  button.primary:active{ transform: scale(.98); }
+  button.primary:disabled{ opacity:.5; cursor:not-allowed; }
+  .hint{ margin-top:10px; color:#666; font-size:14px; }
+
+  /* HUD: счёт и рекорд */
+  .hud{
+    position:absolute; top:24px; left:0; right:0; display:flex; justify-content:center;
+    pointer-events:none; user-select:none; font-variant-numeric: tabular-nums;
+  }
+  .chip{
+    background:rgba(255,255,255,.84); backdrop-filter: blur(8px);
+    border:1px solid rgba(0,0,0,.06);
+    color:#111; padding:8px 14px; border-radius:999px;
+    display:flex; align-items:center; gap:10px;
+    box-shadow:0 6px 18px rgba(0,0,0,.08);
+    font-weight:800; letter-spacing:.3px;
+  }
+  .sep{ opacity:.35; }
+  .nick{ color:var(--brand-blue); font-weight:900; }
+
+  /* Экран Game Over + локальный лидерборд */
+  .gameover{
+    position:absolute; inset:0; display:none; align-items:center; justify-content:center;
+    background: rgba(255,255,255,.65); backdrop-filter: blur(4px);
+  }
+  .card{
+    width:min(92vw, 560px);
+    background:#fff; border:1px solid rgba(0,0,0,.06);
+    border-radius:24px; padding:24px;
+    box-shadow: 0 20px 60px rgba(0,0,0,.08), 0 2px 8px rgba(0,0,0,.06);
+  }
+  .card h3{ margin:0 0 6px 0; font-size:26px; }
+  .score-xl{ font-size:40px; font-weight:900; margin:6px 0 14px 0; }
+  .lb{
+    margin-top:8px; border-top:1px dashed rgba(0,0,0,.12); padding-top:14px; text-align:left;
+  }
+  .lb h4{ margin:0 0 8px 0; }
+  .row-lb{
+    display:flex; justify-content:space-between; padding:8px 0; align-items:center;
+    border-bottom:1px dashed rgba(0,0,0,.06);
+  }
+  .row-lb .me{ color:var(--brand-blue); font-weight:800; }
+  .pill{
+    font-size:12px; padding:4px 8px; border-radius:999px; background:rgba(19,39,102,.08); color:var(--brand-blue); font-weight:800;
+  }
+  .actions{ display:flex; gap:12px; justify-content:center; margin-top:16px; }
+  .ghost{
+    appearance:none; border:1px solid rgba(0,0,0,.12); background:#fff; color:#111;
+    border-radius:12px; padding:12px 18px; font-weight:700; cursor:pointer;
+  }
+
+  /* Маленькая инструкция касанием/пробелом */
+  .float-tip{
+    position:absolute; bottom:20px; left:0; right:0; text-align:center; color:#666; font-size:14px;
+    user-select:none; pointer-events:none;
+  }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="frame">
+      <canvas id="game" width="1920" height="1080" aria-label="TEAM Runners"></canvas>
+
+      <!-- HUD -->
+      <div class="hud" id="hud" aria-live="polite" style="display:none">
+        <div class="chip">
+          <span>Score:</span><span id="score">0</span>
+          <span class="sep">|</span>
+          <span>High:</span><span id="high">0</span>
+          <span class="sep">|</span>
+          <span class="nick" id="hudNick"></span>
+        </div>
+      </div>
+
+      <!-- Стартовый экран -->
+      <div class="overlay" id="start">
+        <div class="panel" role="dialog" aria-modal="true">
+          <div class="logo">TEAM University</div>
+          <h1 class="title">TEAM Runners</h1>
+          <p class="subtitle">Бесконечный раннер в чистом минимализме. Перепрыгивай препятствия и ставь рекорды.</p>
+          <div class="row">
+            <input id="nick" type="text" placeholder="Введите никнейм" maxlength="20" autocomplete="nickname" />
+            <button id="btnStart" class="primary" disabled>Играть</button>
+          </div>
+          <div class="hint">Пробел / ↑ / Тап — прыжок</div>
+        </div>
+      </div>
+
+      <!-- Экран Game Over -->
+      <div class="gameover" id="gameover" role="dialog" aria-modal="true">
+        <div class="card">
+          <h3>Игра окончена</h3>
+          <div class="score-xl"><span id="finalScore">0</span> очков</div>
+          <div class="lb">
+            <h4>Локальный лидерборд</h4>
+            <div id="leaderboard"></div>
+          </div>
+          <div class="actions">
+            <button class="ghost" id="btnAgain">Начать сначала</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="float-tip" id="tip" style="display:none;">Пробел / ↑ / Тап — прыжок</div>
+    </div>
+  </div>
+
+<script>
+(() => {
+  // ------------------------------
+  // Константы и состояние
+  // ------------------------------
+  const W = 1920, H = 1080;            // базовое логическое разрешение
+  const GROUND_Y = H - 180;            // высота земли
+  const ctx = document.getElementById('game').getContext('2d');
+
+  const $start = document.getElementById('start');
+  const $gameover = document.getElementById('gameover');
+  const $btnStart = document.getElementById('btnStart');
+  const $btnAgain = document.getElementById('btnAgain');
+  const $nick = document.getElementById('nick');
+  const $hud = document.getElementById('hud');
+  const $score = document.getElementById('score');
+  const $high = document.getElementById('high');
+  const $hudNick = document.getElementById('hudNick');
+  const $finalScore = document.getElementById('finalScore');
+  const $leaderboard = document.getElementById('leaderboard');
+  const $tip = document.getElementById('tip');
+
+  const STORAGE_NICK = 'teamrunners_nickname';
+  const STORAGE_LB   = 'teamrunners_leaderboard'; // [{name, score}]
+  const STORAGE_HS   = 'teamrunners_highscore';   // общий high score (для текущего ника — храним в ЛБ)
+
+  // Игровые параметры
+  let running = false, gameOver = false, startedOnce = false;
+  let tPrev = 0, elapsed = 0;
+  let score = 0, highScore = 0;
+  let nickname = '';
+  let avgSpeedForDebug = 0; // внутренняя метрика, не отображаем
+
+  // Игрок
+  const player = {
+    x: 260, y: GROUND_Y - 80,
+    w: 60, h: 80,
+    vy: 0,
+    onGround: true,
+    jumpForce: 1500,    // сила прыжка (пикс/сек)
+    gravity: 4200       // гравитация (пикс/сек^2)
+  };
+
+  // Скорость/мир
+  let speed = 520;                  // пикс/сек начальная
+  let speedIncrease = 0.055;        // нарастание скорости в сек (плавно)
+  let groundOffset = 0;
+
+  // Препятствия
+  const obstacles = [];
+  let nextSpawnIn = 0;
+
+  // Аудио (WebAudio простые синт-тоны)
+  const audio = new (window.AudioContext || window.webkitAudioContext)();
+  function beep(freq=520, dur=0.06, type='square', gain=0.02){
+    const o = audio.createOscillator();
+    const g = audio.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.value = gain;
+    o.connect(g); g.connect(audio.destination);
+    o.start();
+    setTimeout(()=>{ o.stop(); }, Math.max(10, dur*1000));
+  }
+  function jumpSound(){ beep(740, 0.07, 'square', 0.03); }
+  function hitSound(){  beep(180, 0.12, 'square', 0.04); setTimeout(()=>beep(140, 0.12,'square',0.035), 70); }
+
+  // ------------------------------
+  // Утилиты локального хранилища
+  // ------------------------------
+  function loadLB(){
+    try{
+      const raw = localStorage.getItem(STORAGE_LB);
+      if(!raw) return [];
+      const arr = JSON.parse(raw);
+      if(Array.isArray(arr)) return arr;
+      return [];
+    }catch{ return []; }
+  }
+  function saveLB(arr){
+    try{ localStorage.setItem(STORAGE_LB, JSON.stringify(arr)); }catch{}
+  }
+  function setNick(n){ try{ localStorage.setItem(STORAGE_NICK, n); }catch{} }
+  function getNick(){ try{ return localStorage.getItem(STORAGE_NICK)||''; }catch{ return ''; } }
+  function getHighForNick(n){
+    const lb = loadLB();
+    const row = lb.find(r => r.name === n);
+    return row ? row.score : 0;
+  }
+  function updateLeaderboard(name, sc){
+    let lb = loadLB();
+    const i = lb.findIndex(r => r.name === name);
+    if(i >= 0){
+      if(sc > lb[i].score) lb[i].score = sc; // апдейт если рекорд побит
+    }else{
+      lb.push({name, score: sc});
+    }
+    // сортировка по убыванию счёта
+    lb.sort((a,b)=>b.score - a.score);
+    saveLB(lb);
+    return lb;
+  }
+
+  function renderLeaderboard(lb, me){
+    // показываем топ-10
+    const top = lb.slice(0,10);
+    const frag = document.createDocumentFragment();
+    top.forEach((r, idx)=>{
+      const row = document.createElement('div');
+      row.className = 'row-lb';
+      const left = document.createElement('div');
+      left.innerHTML = `<span class="${r.name===me?'me':''}">${idx+1}. ${r.name}</span>`;
+      const right = document.createElement('div');
+      right.innerHTML = `<span class="pill">${r.score}</span>`;
+      row.appendChild(left); row.appendChild(right);
+      frag.appendChild(row);
+    });
+    $leaderboard.innerHTML = '';
+    $leaderboard.appendChild(frag);
+  }
+
+  // ------------------------------
+  // Ввод
+  // ------------------------------
+  function wantJump(){
+    if(!running || gameOver) return;
+    if(player.onGround){
+      player.vy = -player.jumpForce;
+      player.onGround = false;
+      jumpSound();
+    }
+  }
+
+  window.addEventListener('keydown', e=>{
+    if(e.code === 'Space' || e.code === 'ArrowUp'){
+      e.preventDefault();
+      wantJump();
+    }
+  }, {passive:false});
+
+  // Тач/клик для мобилок
+  const gameCanvas = document.getElementById('game');
+  gameCanvas.addEventListener('pointerdown', wantJump);
+
+  // ------------------------------
+  // Спавн препятствий — без «невозможных даблов»
+  // ------------------------------
+  function planNextSpawn(){
+    // Безопасный минимальный интервал зависит от скорости и «высоты прыжка».
+    // Считаем примерно время прыжка вверх+вниз и расстояние.
+    const jumpTime = (player.jumpForce / player.gravity) * 2; // t вверх + вниз
+    const safeGap = speed * (jumpTime * 0.72); // дополнительный буфер
+    const minGap = Math.max(380, safeGap * 0.75);
+    const maxGap = Math.max(minGap + 240, minGap * 1.35);
+    nextSpawnIn = rand(minGap, maxGap);
+  }
+
+  function spawnObstacle(){
+    // Минималистичные «тумбы»/барьеры
+    const w = rand(60, 96);
+    const h = rand(120, 180);
+    const x = W + 60; // за экраном
+    obstacles.push({x, y: GROUND_Y - h, w, h});
+    planNextSpawn();
+  }
+
+  function rand(a,b){ return a + Math.random()*(b-a); }
+
+  // ------------------------------
+  // Коллизии AABB
+  // ------------------------------
+  function collides(a, b){
+    return a.x < b.x + b.w &&
+           a.x + a.w > b.x &&
+           a.y < b.y + b.h &&
+           a.y + a.h > b.y;
+  }
+
+  // ------------------------------
+  // Инициализация / рестарт
+  // ------------------------------
+  function resetGame(){
+    running = true; gameOver = false; elapsed = 0; score = 0;
+    speed = 520;
+    player.x = 260; player.y = GROUND_Y - player.h; player.vy = 0; player.onGround = true;
+    obstacles.length = 0; groundOffset = 0;
+    planNextSpawn();
+    tPrev = performance.now();
+    requestAnimationFrame(loop);
+  }
+
+  // ------------------------------
+  // Рендер заднего плана (параллакс «город»)
+  // ------------------------------
+  function drawBackground(dt){
+    // Небо — мягкий вертикальный градиент
+    const g = ctx.createLinearGradient(0,0,0,H);
+    g.addColorStop(0, '#f7f9ff');
+    g.addColorStop(1, '#ffffff');
+    ctx.fillStyle = g;
+    ctx.fillRect(0,0,W,H);
+
+    // Параллакс: 3 слоя «городских силуэтов»
+    groundOffset += speed * dt;
+
+    function skyline(yBase, hAvg, density, speedFactor, alpha){
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      const width = 160;
+      const step = width + 80;
+      const offset = - (groundOffset * speedFactor) % step;
+      for(let x = offset - step; x < W + step; x += step){
+        const h = hAvg + Math.sin((x+groundOffset)*0.001)*(hAvg*0.12);
+        // здание
+        ctx.fillStyle = '#e8ecf7';
+        ctx.fillRect(x, yBase - h, width, h);
+        // окна — редкая сетка
+        ctx.fillStyle = 'rgba(19,39,102,0.06)';
+        for(let wy = yBase - h + 12; wy < yBase - 10; wy += 18){
+          for(let wx = x + 10; wx < x + width - 10; wx += 22){
+            if (Math.random() < 0.12) ctx.fillRect(wx, wy, 8, 8);
+          }
+        }
+      }
+      ctx.restore();
+    }
+
+    skyline(GROUND_Y-220, 160, 0.7, 0.15, 0.35); // дальний
+    skyline(GROUND_Y-120, 140, 1.0, 0.28, 0.55); // средний
+    skyline(GROUND_Y- 40, 120, 1.3, 0.45, 0.75); // ближний
+
+    // Полоса земли
+    ctx.fillStyle = '#f2f4fa';
+    ctx.fillRect(0,GROUND_Y,W,H-GROUND_Y);
+    // Тонкая линия для контраста
+    ctx.fillStyle = 'rgba(19,39,102,.15)';
+    ctx.fillRect(0,GROUND_Y,W,4);
+  }
+
+  // ------------------------------
+  // Рендер игрока — минималистичный мультяшный спрайт
+  // ------------------------------
+  function drawPlayer(){
+    // Тело (красный)
+    ctx.fillStyle = '#C9301F';
+    roundRect(ctx, player.x, player.y, player.w, player.h, 10, true);
+
+    // Голова
+    const headH = 34;
+    ctx.fillStyle = '#C9301F';
+    roundRect(ctx, player.x + 8, player.y - headH + 6, player.w - 16, headH, 12, true);
+
+    // Глаза (минимализм)
+    ctx.fillStyle = '#111';
+    ctx.fillRect(player.x + 20, player.y - headH + 16, 6, 6);
+    ctx.fillRect(player.x + player.w - 26, player.y - headH + 16, 6, 6);
+
+    // Ноги/тень
+    ctx.globalAlpha = 0.12;
+    ctx.fillStyle = '#000';
+    ctx.beginPath();
+    ctx.ellipse(player.x + player.w/2, GROUND_Y + 6, 46, 10, 0, 0, Math.PI*2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+
+    // Полоски-акценты
+    ctx.fillStyle = '#132766';
+    ctx.fillRect(player.x + 10, player.y + 10, 6, 24);
+    ctx.fillRect(player.x + player.w - 16, player.y + 18, 6, 24);
+  }
+
+  function roundRect(ctx, x,y,w,h,r, fill=true, stroke=false){
+    ctx.beginPath();
+    ctx.moveTo(x+r, y);
+    ctx.arcTo(x+w, y, x+w, y+h, r);
+    ctx.arcTo(x+w, y+h, x, y+h, r);
+    ctx.arcTo(x, y+h, x, y, r);
+    ctx.arcTo(x, y, x+w, y, r);
+    if(fill) ctx.fill(); if(stroke) ctx.stroke();
+  }
+
+  // ------------------------------
+  // Игровой цикл
+  // ------------------------------
+  function loop(ts){
+    if(!running) return;
+    const dt = Math.min(0.032, (ts - tPrev) / 1000); // ограничим шаг
+    tPrev = ts;
+    elapsed += dt;
+
+    // Прогрессия сложности
+    speed += speedIncrease;                    // плавный рост
+    avgSpeedForDebug = avgSpeedForDebug*0.98 + speed*0.02; // EMA, не показываем
+
+    // Фон
+    drawBackground(dt);
+
+    // Обновление игрока
+    player.vy += player.gravity * dt;
+    player.y += player.vy * dt;
+    if(player.y + player.h >= GROUND_Y){
+      player.y = GROUND_Y - player.h;
+      player.vy = 0; player.onGround = true;
+    }
+
+    // Обновление препятствий
+    if(nextSpawnIn <= 0) spawnObstacle();
+    else nextSpawnIn -= speed * dt;
+
+    for(let i=obstacles.length-1; i>=0; i--){
+      const ob = obstacles[i];
+      ob.x -= speed * dt;
+      // рисуем
+      ctx.fillStyle = '#1b2e72'; // глубокий сине-индиго силуэт препятствия
+      roundRect(ctx, ob.x, ob.y, ob.w, ob.h, 12, true);
+
+      // столкновение
+      if(collides(player, ob)){
+        endGame();
+        return;
+      }
+      // очистка за левым краем
+      if(ob.x + ob.w < -10) obstacles.splice(i,1);
+    }
+
+    // Рендер игрока поверх
+    drawPlayer();
+
+    // Счёт — растёт от времени и скорости (приятнее ощущается)
+    score += Math.floor(dt * (60 + speed * 0.12));
+    $score.textContent = score.toString();
+
+    // HUD/подсказка
+    if(startedOnce) $tip.style.display = 'block';
+
+    // Следующий кадр
+    if(!gameOver) requestAnimationFrame(loop);
+  }
+
+  // ------------------------------
+  // Game Over
+  // ------------------------------
+  function endGame(){
+    gameOver = true; running = false;
+    hitSound();
+    // Обновляем ЛБ и high score(для HUD)
+    const lb = updateLeaderboard(nickname, score);
+    highScore = getHighForNick(nickname);
+    $high.textContent = highScore.toString();
+    // UI
+    $finalScore.textContent = score.toString();
+    renderLeaderboard(lb, nickname);
+    $gameover.style.display = 'flex';
+  }
+
+  // ------------------------------
+  // UI: старт/рестарт, никнейм
+  // ------------------------------
+  // Префилл ника
+  const storedNick = getNick();
+  if(storedNick){
+    $nick.value = storedNick;
+    $btnStart.disabled = storedNick.trim().length < 1;
+  }
+
+  $nick.addEventListener('input', ()=>{
+    const ok = $nick.value.trim().length >= 1;
+    $btnStart.disabled = !ok;
+  });
+
+  $btnStart.addEventListener('click', ()=>{
+    const val = $nick.value.trim();
+    if(!val) return;
+    nickname = val;
+    setNick(nickname);
+    highScore = getHighForNick(nickname);
+    $high.textContent = highScore.toString();
+    $hudNick.textContent = '@' + nickname;
+    // Переход в игру
+    $start.style.display = 'none';
+    $hud.style.display = 'block';
+    startedOnce = true;
+    // Разрешаем аудио по первому взаимодействию на iOS
+    audio.resume?.();
+    resetGame();
+  });
+
+  $btnAgain.addEventListener('click', ()=>{
+    $gameover.style.display = 'none';
+    score = 0;
+    $score.textContent = '0';
+    resetGame();
+  });
+
+  // Блокировка игры без ника
+  // (Если попробуют нажать пробел прямо на старте)
+  window.addEventListener('keydown', (e)=>{
+    if($start.style.display !== 'none'){
+      // фокус на инпут по любому нажатию
+      $nick.focus();
+    }
+  });
+
+  // ------------------------------
+  // Декоративно: автоматический фокус на ник при загрузке
+  // ------------------------------
+  setTimeout(()=>{ try{ $nick.focus(); }catch{} }, 50);
+
+})();
+</script>
+</body>
+</html>
